@@ -9,6 +9,8 @@ import type {
   PlanResponse,
   PlanSuggestion,
   Summary,
+  Trip,
+  TripInput,
 } from '../types'
 
 interface ValidationError {
@@ -56,14 +58,21 @@ const json = (method: string, body: unknown): RequestInit => ({
 let featuresRequest: Promise<Features> | undefined
 
 export const api = {
-  listItems: () => request<Item[]>('/items'),
+  listTrips: () => request<Trip[]>('/trips'),
+  getTrip: (id: number) => request<Trip>(`/trips/${id}`),
+  createTrip: (input: TripInput & { name: string }) => request<Trip>('/trips', json('POST', input)),
+  updateTrip: (id: number, input: TripInput) => request<Trip>(`/trips/${id}`, json('PUT', input)),
+  deleteTrip: (id: number) => request<void>(`/trips/${id}`, { method: 'DELETE' }),
+
+  listItems: (tripId: number) => request<Item[]>(`/items?trip_id=${tripId}`),
   createItem: (input: ItemInput) => request<Item>('/items', json('POST', input)),
   updateItem: (id: number, input: ItemInput) => request<Item>(`/items/${id}`, json('PUT', input)),
   deleteItem: (id: number) => request<void>(`/items/${id}`, { method: 'DELETE' }),
-  getSummary: (year: number | null) => request<Summary>(`/summary${year ? `?year=${year}` : ''}`),
+  getSummary: (tripId: number, year: number | null) =>
+    request<Summary>(`/summary?trip_id=${tripId}${year ? `&year=${year}` : ''}`),
 
-  plan: (prompt: string, currency: string, previous: PlanSuggestion[]) =>
-    request<PlanResponse>('/plan', json('POST', { prompt, currency, previous })),
+  plan: (tripId: number, prompt: string, currency: string, previous: PlanSuggestion[]) =>
+    request<PlanResponse>('/plan', json('POST', { trip_id: tripId, prompt, currency, previous })),
 
   geocode: (q: string) => request<GeocodeResult[]>(`/geocode?q=${encodeURIComponent(q)}`),
   hotels: (q: string) => request<HotelSearchResult>(`/hotels?q=${encodeURIComponent(q)}`),

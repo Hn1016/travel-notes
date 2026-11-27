@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Literal
@@ -33,11 +33,60 @@ def _blank_to_none(value: str | None) -> str | None:
 # stored without a timezone.
 LocalDatetime = NaiveDatetime
 
+# ---------------------------------------------------------------- trips
+
+
+class TripStatus(str, Enum):
+    planning = "planning"  # still being worked on
+    saved = "saved"  # finished planning (or done)
+
+
+class TripBase(SQLModel):
+    name: str = Field(min_length=1, max_length=100)
+    status: TripStatus = TripStatus.planning
+    notes: str | None = None
+
+
+class Trip(TripBase, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    created_at: LocalDatetime = Field(default_factory=datetime.now)
+
+
+def _strip(value):
+    return value.strip() if isinstance(value, str) else value
+
+
+class TripCreate(TripBase):
+    _name = field_validator("name", mode="before")(_strip)
+
+
+class TripUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    status: TripStatus | None = None
+    notes: str | None = None
+
+    _name = field_validator("name", mode="before")(_strip)
+
+
+class TripRead(TripBase):
+    id: int
+    created_at: LocalDatetime
+    # Worked out from the trip's entries.
+    start: date | None = None
+    end: date | None = None
+    nights: int = 0
+    cities: list[str] = []  # stay cities in order, consecutive repeats merged
+    flights: int = 0
+    entries: int = 0
+    totals: dict[str, float] = {}
+
+
 # ---------------------------------------------------------------- items
 
 
 class ItemBase(SQLModel):
     type: ItemType
+    trip_id: int | None = Field(default=None, foreign_key="trip.id", index=True)
     # Hotel name, flight label, or what an "other" cost was for.
     title: str | None = Field(default=None, max_length=200)
     # Where a hotel (or other cost) is; stays are grouped by city.
@@ -100,6 +149,7 @@ class ItemUpdate(SQLModel):
     """All fields optional; the merged result is validated as an ItemCreate."""
 
     type: ItemType | None = None
+    trip_id: int | None = None
     title: str | None = None
     city: str | None = None
     start_datetime: LocalDatetime | None = None
@@ -212,6 +262,9 @@ class PlanSuggestion(SQLModel):
 class PlanRequest(SQLModel):
     prompt: str = Field(min_length=3, max_length=2000)
     currency: str = "CHF"
+    # The trip being planned; its entries are the context. Other trips are only
+    # mentioned by their dates, so Gemini avoids them.
+    trip_id: int | None = None
     # The current draft plan, when asking Gemini to change it.
     previous: list[PlanSuggestion] = []
 

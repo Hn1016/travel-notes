@@ -5,6 +5,10 @@ check-out day in the calendar, write down the city, hotel and price. See all you
 stops in order, nights per city, flights in between, costs per month, and a map
 of the whole route.
 
+Entries belong to trips. Save the open trip and start a new one with the buttons under
+the trip name; "All trips" in the header lists every trip: on the road now, in planning,
+upcoming and past.
+
 Runs locally, single user, no login.
 
 ## Requirements
@@ -69,7 +73,8 @@ calendar; nothing is saved until you click Add.
 2. Paste it after `GEMINI_API_KEY=` in `backend/.env` and restart the backend.
    Optionally set `GEMINI_MODEL` (default `gemini-3.8-flash`).
 
-Each plan sends your recent and upcoming notes (cities, dates, costs) to Google. Prices
+Each plan sends the open trip's notes (cities, dates, costs) and the names and dates of
+your other upcoming trips to Google. Prices
 in suggestions are estimates.
 
 ## Optional: better hotel search (Google Places)
@@ -109,7 +114,8 @@ npm run lint
 
 ## Notes
 
-- Data is stored in `backend/travel_notes.db` (SQLite). Delete it to start fresh.
+- Data is stored in `backend/travel_notes.db` (SQLite). Delete it to start fresh. Older
+  databases are upgraded on start; entries from before trips existed go into one trip.
   Set `TRAVEL_NOTES_DB_URL` to use another database, and `DEFAULT_CURRENCY` (default `CHF`)
   for new entries. The form remembers the last currency you used.
 - A stay without an exact location is shown at its city on the map (looked up once and cached).

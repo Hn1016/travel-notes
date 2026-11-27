@@ -21,7 +21,8 @@ import {
   todayKey,
 } from './lib/format'
 import { TYPE_META, itemLabel } from './lib/itemTypes'
-import type { Item, ItemInput, Selection, Summary } from './types'
+import { phaseBadge, phaseMeta, tripDates, tripPhase } from './lib/trips'
+import type { Item, ItemInput, Selection, Summary, Trip } from './types'
 
 type Tab = 'stops' | 'cities' | 'costs'
 const TABS: { id: Tab; label: string }[] = [
@@ -41,7 +42,15 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   )
 }
 
-export default function JournalPage() {
+interface Props {
+  trip: Trip
+  /** Entries changed, so the trip's dates and totals need reloading. */
+  onTripChanged: () => void
+  onSaveTrip: () => void
+  onNewTrip: () => void
+}
+
+export default function JournalPage({ trip, onTripChanged, onSaveTrip, onNewTrip }: Props) {
   const [items, setItems] = useState<Item[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -60,18 +69,24 @@ export default function JournalPage() {
 
   const reload = useCallback(async () => {
     try {
-      const [all, s] = await Promise.all([api.listItems(), api.getSummary(year)])
+      const [all, s] = await Promise.all([api.listItems(trip.id), api.getSummary(trip.id, year)])
       setItems(all)
       setSummary(s)
       setError(null)
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [year])
+  }, [trip.id, year])
 
   useEffect(() => {
     reload()
   }, [reload])
+
+  // After a change, reload this trip and the trip list (dates, totals).
+  const changed = useCallback(async () => {
+    await reload()
+    onTripChanged()
+  }, [reload, onTripChanged])
 
   useEffect(() => {
     api.features().then((f) => {
@@ -118,20 +133,20 @@ export default function JournalPage() {
   }
 
   async function addDraft(draft: Draft) {
-    const saved = await api.createItem(draft.entry)
+    const saved = await api.createItem({ ...draft.entry, trip_id: trip.id })
     setDrafts((ds) => ds.filter((d) => d.key !== draft.key))
-    await reload()
+    await changed()
     setSelection({ id: saved.id, source: 'calendar' })
   }
 
   async function save(input: ItemInput) {
     const saved = editor && 'item' in editor
       ? await api.updateItem(editor.item.id, input)
-      : await api.createItem(input)
+      : await api.createItem({ ...input, trip_id: trip.id })
     rememberCurrency(saved.currency)
     if (editor && 'draft' in editor) setDrafts((ds) => ds.filter((d) => d.key !== editor.draft.key))
     setEditor(null)
-    await reload()
+    await changed()
     setSelection({ id: saved.id, source: 'calendar' })
     setMonth(monthKey(saved.start_datetime))
   }
@@ -141,7 +156,7 @@ export default function JournalPage() {
     await api.deleteItem(item.id)
     setEditor(null)
     setSelection(null)
-    await reload()
+    await changed()
   }
 
   const missing = summary ? items.filter((i) => summary.items_without_location.includes(i.id)) : []
@@ -152,9 +167,15 @@ export default function JournalPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold">Where I stayed</h1>
-          {summary && summary.years.length > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" onClick={onSaveTrip} title="Rename or save this trip" className="min-w-0 text-left">
+            <h1 className="truncate text-2xl font-semibold hover:underline">{trip.name}</h1>
+          </button>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${phaseMeta(tripPhase(trip)).badge}`}>
+            {phaseBadge(tripPhase(trip))}
+          </span>
+          <span className="text-sm text-slate-500">{tripDates(trip)}</span>
+          {summary && summary.years.length > 1 && (
             <select className="input w-auto! py-1" value={year ?? ''} aria-label="Year"
               onChange={(e) => setYear(e.target.value ? Number(e.target.value) : null)}>
               <option value="">All time</option>
@@ -174,6 +195,18 @@ export default function JournalPage() {
         </div>
       </div>
 
+      <div className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+        {trip.status === 'planning' ? (
+          <button className="btn" onClick={onSaveTrip}>💾 Save trip</button>
+        ) : (
+          <span className="text-slate-500">✓ Saved.</span>
+        )}
+        <button className="btn" onClick={onNewTrip}>➕ New trip</button>
+        {trip.status === 'saved' && (
+          <button className="btn-link" onClick={onSaveTrip}>Rename or move back to planning</button>
+        )}
+      </div>
+
       {error && <p className="mb-4 text-sm text-red-600">Could not load your notes: {error}. Is the backend running?</p>}
 
       {summary && (
@@ -190,6 +223,7 @@ export default function JournalPage() {
         <div className="space-y-4 lg:col-start-1 lg:row-start-1">
           {planOpen && (
             <PlanPanel
+              tripId={trip.id}
               enabled={planEnabled}
               currency={preferredCurrency(defaultCurrency)}
               items={items}

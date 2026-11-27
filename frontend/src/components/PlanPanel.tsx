@@ -11,6 +11,7 @@ export interface Draft {
 }
 
 interface Props {
+  tripId: number
   enabled: boolean
   currency: string
   items: Item[]
@@ -58,7 +59,7 @@ function when(entry: ItemInput): string {
   return formatShortDate(entry.start_datetime)
 }
 
-export default function PlanPanel({ enabled, currency, items, drafts, summary, onPlanned, onAdd, onEdit, onDiscard, onClose }: Props) {
+export default function PlanPanel({ tripId, enabled, currency, items, drafts, summary, onPlanned, onAdd, onEdit, onDiscard, onClose }: Props) {
   const [prompt, setPrompt] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export default function PlanPanel({ enabled, currency, items, drafts, summary, o
     setError(null)
     setNotice(null)
     try {
-      const result = await api.plan(prompt.trim(), currency, refining ? drafts.map(toSuggestion) : [])
+      const result = await api.plan(tripId, prompt.trim(), currency, refining ? drafts.map(toSuggestion) : [])
       onPlanned(result.summary, result.drafts.map((d) => ({ key: nextKey++, ...d })))
       setNotice(result.skipped ? `${pluralize(result.skipped, 'suggestion')} could not be used and were left out.` : null)
       setPrompt('')
@@ -146,7 +147,7 @@ export default function PlanPanel({ enabled, currency, items, drafts, summary, o
               <button type="button" className="btn" onClick={() => onPlanned('', [])} disabled={loading}>Start over</button>
             )}
             <span className="text-xs text-slate-400">
-              Sends your recent and upcoming notes to Google Gemini. Prices are estimates.
+              Sends this trip's notes (and your other trips' dates) to Google Gemini. Prices are estimates.
             </span>
           </div>
         </>

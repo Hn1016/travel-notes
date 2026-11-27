@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from app.models import CityTotal, Item, ItemType, JourneySegment, MonthTotal, Stop, Summary
+from app.models import CityTotal, Item, ItemType, JourneySegment, MonthTotal, Stop, Summary, Trip, TripRead
 
 # Hotels sort at the end of their check-in day, so flights and trains that day come
 # first; nights without a stay sort after everything that happens on their first day.
@@ -175,4 +175,24 @@ def build_summary(all_items: list[Item], year: int | None = None) -> Summary:
         journey=journey,
         stops=stops,
         items_without_location=missing,
+    )
+
+
+def build_trip(trip: Trip, items: list[Item]) -> TripRead:
+    """A trip with its dates, cities and costs worked out from its entries."""
+    journey = build_journey(items)
+    cities: list[str] = []
+    for segment in journey:
+        if segment.kind == "stay" and segment.city and (not cities or city_key(cities[-1]) != city_key(segment.city)):
+            cities.append(segment.city)
+    ends = [(i.end_datetime or i.start_datetime).date() for i in items]
+    return TripRead(
+        **trip.model_dump(),
+        start=min((i.start_datetime.date() for i in items), default=None),
+        end=max(ends, default=None),
+        nights=sum(s.nights for s in journey if s.kind == "stay"),
+        cities=cities,
+        flights=sum(1 for i in items if i.type == ItemType.flight),
+        entries=len(items),
+        totals=totals_by_currency(items),
     )

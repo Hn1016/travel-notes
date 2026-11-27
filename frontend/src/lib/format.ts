@@ -105,7 +105,7 @@ export function formatStayDates(start: string, end: string): string {
   return formatDateRange(start, end)
 }
 
-export const pluralize = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+export const pluralize = (n: number, word: string, plural = `${word}s`) => `${n} ${n === 1 ? word : plural}`
 
 /** Currency for new entries: the last one used, else the server default. */
 export function preferredCurrency(fallback: string): string {

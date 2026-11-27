@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from app import config
 from app.db import SessionDep
-from app.models import Item, ItemCreate, ItemRead, ItemType, ItemUpdate, Summary
+from app.models import Item, ItemCreate, ItemRead, ItemType, ItemUpdate, Summary, Trip
 from app.services.geocode import geocode
 from app.services.summary import build_summary, sort_items
 
@@ -30,7 +30,14 @@ def get_item_or_404(session: Session, item_id: int) -> Item:
     return item
 
 
+def items_query(trip_id: int | None):
+    query = select(Item)
+    return query if trip_id is None else query.where(Item.trip_id == trip_id)
+
+
 def save(session: Session, item: Item) -> Item:
+    if item.trip_id is not None and session.get(Trip, item.trip_id) is None:
+        raise HTTPException(status_code=422, detail="That trip does not exist")
     if not item.currency:
         item.currency = config.DEFAULT_CURRENCY
     locate_city(session, item)
@@ -41,8 +48,8 @@ def save(session: Session, item: Item) -> Item:
 
 
 @router.get("/items", response_model=list[ItemRead])
-def list_items(session: SessionDep):
-    return sort_items(session.exec(select(Item)).all())
+def list_items(session: SessionDep, trip_id: int | None = None):
+    return sort_items(session.exec(items_query(trip_id)).all())
 
 
 @router.post("/items", response_model=ItemRead, status_code=201)
@@ -69,5 +76,5 @@ def delete_item(item_id: int, session: SessionDep):
 
 
 @router.get("/summary", response_model=Summary)
-def summary(session: SessionDep, year: int | None = None):
-    return build_summary(list(session.exec(select(Item)).all()), year)
+def summary(session: SessionDep, year: int | None = None, trip_id: int | None = None):
+    return build_summary(list(session.exec(items_query(trip_id)).all()), year)

@@ -3,8 +3,33 @@ export type ItemType = 'hotel' | 'flight' | 'other'
 /** Amount per currency code, e.g. { CHF: 120, EUR: 45.5 }. */
 export type Totals = Record<string, number>
 
+export type TripStatus = 'planning' | 'saved'
+
+export interface Trip {
+  id: number
+  name: string
+  status: TripStatus
+  notes: string | null
+  created_at: string
+  // Worked out from the trip's entries; null while it has none.
+  start: string | null
+  end: string | null
+  nights: number
+  cities: string[]
+  flights: number
+  entries: number
+  totals: Totals
+}
+
+export interface TripInput {
+  name?: string
+  status?: TripStatus
+  notes?: string | null
+}
+
 export interface ItemInput {
   type: ItemType
+  trip_id?: number | null
   title: string | null
   city: string | null
   start_datetime: string // local time, YYYY-MM-DDTHH:MM[:SS]

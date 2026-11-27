@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends
-from sqlmodel import Session, SQLModel, create_engine
+from sqlalchemy import inspect, text
+from sqlmodel import Session, SQLModel, create_engine, select
 
 # SQLite has no native DECIMAL type. Amounts are stored with 2 decimal places,
 # which is precise enough for this app.
@@ -24,6 +25,30 @@ def init_db() -> None:
     from app import models  # noqa: F401
 
     SQLModel.metadata.create_all(engine)
+    migrate(engine)
+
+
+def migrate(engine) -> None:
+    """Small in-place upgrades for databases made by older versions (no Alembic)."""
+    from app.models import Item, Trip
+
+    columns = {c["name"] for c in inspect(engine).get_columns("item")}
+    with Session(engine) as session:
+        if "trip_id" not in columns:
+            session.exec(text("ALTER TABLE item ADD COLUMN trip_id INTEGER REFERENCES trip(id)"))
+            session.exec(text("CREATE INDEX IF NOT EXISTS ix_item_trip_id ON item (trip_id)"))
+            session.commit()
+        # Entries from before trips existed go into one trip, named after its first stay.
+        loose = session.exec(select(Item).where(Item.trip_id == None)).all()  # noqa: E711
+        if loose:
+            first = min((i for i in loose if i.city), key=lambda i: i.start_datetime, default=None)
+            trip = Trip(name=f"{first.city.strip().title()} trip" if first else "My trip")
+            session.add(trip)
+            session.flush()
+            for item in loose:
+                item.trip_id = trip.id
+                session.add(item)
+            session.commit()
 
 
 def get_session() -> Iterator[Session]:

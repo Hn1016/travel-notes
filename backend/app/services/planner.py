@@ -11,7 +11,9 @@ import httpx
 from pydantic import ValidationError
 
 from app import config
-from app.models import DraftEntry, Item, ItemCreate, ItemType, PlanDraft, PlanRequest, PlanResponse, PlanSuggestion
+from app.models import (
+    DraftEntry, Item, ItemCreate, ItemType, PlanDraft, PlanRequest, PlanResponse, PlanSuggestion, TripRead,
+)
 from app.services.airports import get_airport
 from app.services.summary import sort_items
 
@@ -98,15 +100,23 @@ def _describe(item: Item) -> str:
     return f"- other {day}: {item.title}{f' in {item.city}' if item.city else ''}{cost}"
 
 
-def build_input(request: PlanRequest, items: list[Item], today: date) -> str:
-    since = today - timedelta(days=CONTEXT_DAYS_BACK)
-    recent = [i for i in sort_items(items) if (i.end_datetime or i.start_datetime).date() >= since]
+def build_input(
+    request: PlanRequest, items: list[Item], today: date, other_trips: list[TripRead] = (),
+) -> str:
+    if request.trip_id is None:
+        since = today - timedelta(days=CONTEXT_DAYS_BACK)
+        items = [i for i in items if (i.end_datetime or i.start_datetime).date() >= since]
+    entries = sort_items(items)
     lines = [f"Today is {today.isoformat()}. My currency is {request.currency}.", ""]
-    if recent:
-        lines.append("My notebook (recent and upcoming entries):")
-        lines += [_describe(i) for i in recent[:MAX_CONTEXT_ITEMS]]
+    if entries:
+        lines.append("My notes for this trip so far:")
+        lines += [_describe(i) for i in entries[:MAX_CONTEXT_ITEMS]]
     else:
-        lines.append("My notebook has no recent or upcoming entries.")
+        lines.append("This trip has no entries yet.")
+    upcoming = sorted((t for t in other_trips if t.end and t.end >= today), key=lambda t: t.start)
+    if upcoming:
+        lines += ["", "My other trips (do not plan stays on these dates):"]
+        lines += [f"- {t.name}: {t.start.isoformat()} to {t.end.isoformat()}" for t in upcoming[:20]]
     if request.previous:
         lines += ["", "Your previous suggestion, which I want changed:"]
         lines += [json.dumps(s.model_dump(mode="json", exclude_none=True)) for s in request.previous]
@@ -206,14 +216,17 @@ def to_entry(s: PlanSuggestion, currency: str) -> ItemCreate:
     return ItemCreate(**common, title=s.title, city=s.city, start_datetime=_at(s.start_date, "12:00"))
 
 
-def plan(request: PlanRequest, items: list[Item], today: date | None = None) -> PlanResponse:
-    answer, model = call_gemini(build_input(request, items, today or date.today()))
+def plan(
+    request: PlanRequest, items: list[Item], today: date | None = None, other_trips: list[TripRead] = (),
+) -> PlanResponse:
+    answer, model = call_gemini(build_input(request, items, today or date.today(), other_trips))
     drafts: list[PlanDraft] = []
     skipped = 0
     for raw in answer.get("suggestions") or []:
         try:
             suggestion = PlanSuggestion.model_validate(raw)
-            entry = DraftEntry.model_validate(to_entry(suggestion, request.currency).model_dump())
+            entry = DraftEntry.model_validate(
+                {**to_entry(suggestion, request.currency).model_dump(), "trip_id": request.trip_id})
             drafts.append(PlanDraft(reason=suggestion.reason, entry=entry))
         except (ValidationError, ValueError):
             skipped += 1

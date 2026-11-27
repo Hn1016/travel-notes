@@ -2,9 +2,9 @@
 
 ## Goal
 A personal notebook for writing down **where I stay and what it costs**, so I get a clear
-overview of all my stops. It is not a trip planner: there are no "trips" from A to B, just one
-continuous record of stays (usually a few nights per hotel), the flights between them, and
-other costs.
+overview of all my stops. Entries are grouped into **trips**: each trip is a continuous record of
+stays (usually a few nights per hotel, many cities), the flights between them, and other costs.
+One trip is open at a time; it can be saved and a new one started.
 
 The user should be able to:
 - Click a check-in day and a check-out day in a calendar, then write down the city, the hotel
@@ -13,10 +13,16 @@ The user should be able to:
   city count as one stop), plus total nights per city across visits.
 - Note the flights they take, and see all stops connected on a map.
 - See costs per stay, per city, per month, per type, and in total.
+- Save the current trip, start a new one, and see all trips (in planning, upcoming, ongoing, past).
 
 **This phase: web version only.** Mobile/native comes later, but the web UI must work on a phone.
 
 ## Features
+0. **Trips**: the header switches between the open trip and "All trips". A trip has a name and a
+   status (`planning` or `saved`); its dates, nights, cities and costs come from its entries.
+   "All trips" groups them into on the road now / in planning / upcoming / past. "Save trip"
+   names it and marks it saved; "New trip" can save the current one first. Deleting a trip
+   deletes its entries. All views below show the open trip only.
 1. **Calendar (main screen)**: month view, Monday first. Two clicks create a stay. Stays show as
    colored bars labeled with the city, flights as ✈️, other costs as 📌. Clicking a bar or icon
    selects that entry.
@@ -58,20 +64,24 @@ currency conversion.
   (`AERODATABOX_API_KEY`), responses cached in the database. The app works without it.
 
 ## Data model
-**Item** (table `item`): `id`, `type` (`hotel` | `flight` | `other`), `title`, `city`,
+**Trip** (table `trip`): `id`, `name`, `status` (`planning` | `saved`), `notes`, `created_at`.
+
+**Item** (table `item`): `id`, `trip_id`, `type` (`hotel` | `flight` | `other`), `title`, `city`,
 `start_datetime`, `end_datetime` (check-in/check-out or departure/arrival; local times, no timezone),
 `address`, `lat`, `lng`, flight-only `origin`/`destination` (+ `_lat`/`_lng`) and `flight_number`,
 `amount` (decimal), `currency`, `booking_ref`, `url`, `notes`.
 
 Keep it a single table with nullable type-specific columns. Hotels store 15:00/11:00 as times; only
 dates are shown. For ordering, a hotel counts at the end of its check-in day, so flights that day
-come first.
+come first. Schema changes for existing databases go in `migrate()` in `db.py` (entries from before
+trips were moved into one trip there).
 
 ## API (REST, JSON)
-- `GET/POST /api/items`, `PUT/DELETE /api/items/{id}`
-- `GET /api/summary?year=`: journey (stops list), per city, per month, per type, totals, map stops
+- `GET/POST /api/trips`, `GET/PUT/DELETE /api/trips/{id}` (trips with dates, nights, cities, totals)
+- `GET /api/items?trip_id=`, `POST /api/items`, `PUT/DELETE /api/items/{id}`
+- `GET /api/summary?trip_id=&year=`: journey (stops list), per city, per month, per type, totals, map stops
 - `GET /api/geocode?q=`, `GET /api/hotels?q=`, `GET /api/airports?q=`, `GET /api/flights/lookup?number=&day=`
-- `POST /api/plan`: Gemini suggestions as draft entries (nothing saved)
+- `POST /api/plan`: Gemini suggestions for a trip as draft entries (nothing saved); other trips' dates are sent so it avoids them
 - `GET /api/features`: whether flight lookup is configured, default currency
 
 ## Conventions
