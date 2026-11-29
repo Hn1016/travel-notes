@@ -1,5 +1,6 @@
 import type {
   Airport,
+  ConversionResult,
   Features,
   FlightInfo,
   GeocodeResult,
@@ -74,6 +75,8 @@ export const api = {
   plan: (tripId: number, prompt: string, currency: string, previous: PlanSuggestion[]) =>
     request<PlanResponse>('/plan', json('POST', { trip_id: tripId, prompt, currency, previous })),
 
+  convert: (amount: number, currency: string, day: string) =>
+    request<ConversionResult>(`/convert?amount=${amount}&currency=${encodeURIComponent(currency)}&day=${day}`),
   geocode: (q: string) => request<GeocodeResult[]>(`/geocode?q=${encodeURIComponent(q)}`),
   hotels: (q: string) => request<HotelSearchResult>(`/hotels?q=${encodeURIComponent(q)}`),
   airports: (q: string) => request<Airport[]>(`/airports?q=${encodeURIComponent(q)}`),

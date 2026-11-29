@@ -1,7 +1,7 @@
 import L from 'leaflet'
 import { useEffect, useMemo, useRef } from 'react'
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
-import { formatItemWhen, formatMoney, formatStayDates, nights, pluralize } from '../lib/format'
+import { formatItemCost, formatItemWhen, formatStayDates, nights, pluralize } from '../lib/format'
 import { TYPE_META, cityColor, itemLabel } from '../lib/itemTypes'
 import type { Item, Selection, Stop } from '../types'
 import { OSM_ATTRIBUTION, OSM_TILES, circleIcon } from './mapIcons'
@@ -59,7 +59,7 @@ function PopupBody({ item, stop }: { item: Item | undefined; stop: Stop }) {
           <div>{formatItemWhen(item)}</div>
         </>
       )}
-      {item.amount != null && <div className="font-medium">{formatMoney(item.amount, item.currency)}</div>}
+      {item.amount != null && <div className="font-medium">{formatItemCost(item)}</div>}
     </div>
   )
 }

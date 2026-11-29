@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 from app import config
 from app.db import SessionDep
 from app.models import Item, ItemCreate, ItemRead, ItemType, ItemUpdate, Summary, Trip
+from app.services.fx import convert_item
 from app.services.geocode import geocode
 from app.services.summary import build_summary, sort_items
 
@@ -41,6 +42,7 @@ def save(session: Session, item: Item) -> Item:
     if not item.currency:
         item.currency = config.DEFAULT_CURRENCY
     locate_city(session, item)
+    convert_item(session, item)
     session.add(item)
     session.commit()
     session.refresh(item)

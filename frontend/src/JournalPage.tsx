@@ -31,7 +31,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'costs', label: 'Costs' },
 ]
 
-type Editor = { item: Item } | { preset: EntryPreset } | { draft: Draft }
+// `pin` opens the form with the map for placing the entry's position.
+type Editor = { item: Item; pin?: boolean } | { preset: EntryPreset } | { draft: Draft }
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -272,6 +273,9 @@ export default function JournalPage({ trip, onTripChanged, onSaveTrip, onNewTrip
                     )}
                   </span>
                   <span className="ml-auto flex gap-2">
+                    {selectedItem.type !== 'flight' && (
+                      <button className="btn" title="Set the position on the map" onClick={() => setEditor({ item: selectedItem, pin: true })}>📍 Move</button>
+                    )}
                     <button className="btn" onClick={() => setEditor({ item: selectedItem })}>Edit</button>
                     <button className="btn btn-danger" onClick={() => remove(selectedItem)}>Delete</button>
                     <button className="btn-link px-1" onClick={() => setSelection(null)} aria-label="Clear selection">×</button>
@@ -295,7 +299,7 @@ export default function JournalPage({ trip, onTripChanged, onSaveTrip, onNewTrip
                 {missing.map((item, i) => (
                   <span key={item.id}>
                     {i > 0 && ', '}
-                    <button type="button" className="underline hover:text-amber-900" onClick={() => setEditor({ item })}>
+                    <button type="button" className="underline hover:text-amber-900" onClick={() => setEditor({ item, pin: true })}>
                       {itemLabel(item)}
                     </button>
                   </span>
@@ -322,7 +326,7 @@ export default function JournalPage({ trip, onTripChanged, onSaveTrip, onNewTrip
               onAddStay={(start, end) => openNew({ type: 'hotel', startDay: start, endDay: end })} />
           )}
           {summary && tab === 'cities' && <CityList summary={summary} />}
-          {summary && tab === 'costs' && <CostOverview summary={summary} />}
+          {summary && tab === 'costs' && <CostOverview summary={summary} home={defaultCurrency} />}
         </section>
       </div>
 
@@ -338,6 +342,7 @@ export default function JournalPage({ trip, onTripChanged, onSaveTrip, onNewTrip
             onSubmit={save}
             onDelete={'item' in editor ? () => remove(editor.item) : undefined}
             onCancel={() => setEditor(null)}
+            startOnMap={'item' in editor && editor.pin}
           />
         </Modal>
       )}

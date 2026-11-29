@@ -1,4 +1,4 @@
-import { formatMonth, formatTotals, pluralize } from '../lib/format'
+import { formatMoney, formatMonth, formatTotals, pluralize } from '../lib/format'
 import { ITEM_TYPES, TYPE_META, cityColor } from '../lib/itemTypes'
 import type { Summary } from '../types'
 
@@ -27,7 +27,8 @@ export function CityList({ summary }: { summary: Summary }) {
   )
 }
 
-export function CostOverview({ summary }: { summary: Summary }) {
+export function CostOverview({ summary, home }: { summary: Summary; home: string }) {
+  const paid = Object.entries(summary.original_totals)
   return (
     <div className="space-y-5">
       <section>
@@ -60,9 +61,24 @@ export function CostOverview({ summary }: { summary: Summary }) {
           </ul>
         )}
         <p className="mt-2 text-xs text-slate-400">
-          A stay counts in its check-in month. Currencies are summed separately.
+          A stay counts in its check-in month. Foreign amounts are converted to {home} at the ECB
+          rate of the entry's date; planned entries use the latest rate.
+          {summary.unconverted.length > 0 && ` ${pluralize(summary.unconverted.length, 'entry', 'entries')} without a rate stay in their own currency.`}
         </p>
       </section>
+      {paid.some(([currency]) => currency !== home) && (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold">Paid in</h3>
+          <ul className="card divide-y divide-slate-100">
+            {paid.map(([currency, amount]) => (
+              <li key={currency} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+                <span>{currency}</span>
+                <span className="text-right tabular-nums">{formatMoney(amount, currency)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

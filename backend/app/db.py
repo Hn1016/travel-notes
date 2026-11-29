@@ -33,11 +33,19 @@ def migrate(engine) -> None:
     from app.models import Item, Trip
 
     columns = {c["name"] for c in inspect(engine).get_columns("item")}
+    new_columns = {
+        "trip_id": "INTEGER REFERENCES trip(id)",
+        "home_amount": "NUMERIC(12, 2)",
+        "home_currency": "VARCHAR(3)",
+        "exchange_rate": "FLOAT",
+        "rate_date": "DATE",
+    }
     with Session(engine) as session:
-        if "trip_id" not in columns:
-            session.exec(text("ALTER TABLE item ADD COLUMN trip_id INTEGER REFERENCES trip(id)"))
-            session.exec(text("CREATE INDEX IF NOT EXISTS ix_item_trip_id ON item (trip_id)"))
-            session.commit()
+        for name, sql_type in new_columns.items():
+            if name not in columns:
+                session.exec(text(f"ALTER TABLE item ADD COLUMN {name} {sql_type}"))
+        session.exec(text("CREATE INDEX IF NOT EXISTS ix_item_trip_id ON item (trip_id)"))
+        session.commit()
         # Entries from before trips existed go into one trip, named after its first stay.
         loose = session.exec(select(Item).where(Item.trip_id == None)).all()  # noqa: E711
         if loose:

@@ -11,10 +11,15 @@ HOTEL_TIME = time(23, 58)
 GAP_TIME = time(23, 59)
 
 
-def totals_by_currency(items: Iterable[Item]) -> dict[str, float]:
+def totals_by_currency(items: Iterable[Item], original: bool = False) -> dict[str, float]:
+    """Sums in the home currency; entries without an exchange rate stay in their own currency."""
     sums: dict[str, Decimal] = defaultdict(Decimal)
     for item in items:
-        if item.amount is not None:
+        if item.amount is None:
+            continue
+        if not original and item.home_amount is not None and item.home_currency:
+            sums[item.home_currency] += Decimal(str(item.home_amount))
+        else:
             sums[item.currency] += Decimal(str(item.amount))
     return {currency: float(round(value, 2)) for currency, value in sorted(sums.items())}
 
@@ -175,6 +180,8 @@ def build_summary(all_items: list[Item], year: int | None = None) -> Summary:
         journey=journey,
         stops=stops,
         items_without_location=missing,
+        original_totals=totals_by_currency(items, original=True),
+        unconverted=[i.id for i in items if i.amount is not None and i.home_amount is None],
     )
 
 

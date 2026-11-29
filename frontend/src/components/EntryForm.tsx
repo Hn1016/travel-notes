@@ -4,6 +4,7 @@ import { addDays, daysBetween, dayKey, pluralize, todayKey, toInputDateTime } fr
 import { ITEM_TYPES, TYPE_META } from '../lib/itemTypes'
 import { EMPTY_PLACE, type Place } from '../lib/place'
 import type { FlightInfo, GeocodeResult, Item, ItemInput, ItemType } from '../types'
+import ConversionPreview from './ConversionPreview'
 import FormMap, { type FormPoint } from './FormMap'
 import LocationPicker from './LocationPicker'
 
@@ -24,6 +25,8 @@ interface Props {
   onSubmit: (input: ItemInput) => Promise<void>
   onDelete?: () => void
   onCancel: () => void
+  /** Open with the map for placing the pin, e.g. from "Not on the map". */
+  startOnMap?: boolean
 }
 
 interface FormState {
@@ -141,12 +144,13 @@ function toInput(form: FormState, amount: number | null): ItemInput {
   }
 }
 
-export default function EntryForm({ item, initial, preset, currency, knownCities, onSubmit, onDelete, onCancel }: Props) {
+export default function EntryForm({ item, initial, preset, currency, knownCities, onSubmit, onDelete, onCancel, startOnMap }: Props) {
   const [form, setForm] = useState<FormState>(() => initialState(currency, item ?? initial, preset))
   const [fitKey, setFitKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [homeCurrency, setHomeCurrency] = useState('CHF')
   const [lookupEnabled, setLookupEnabled] = useState<boolean | null>(null)
   const [lookingUp, setLookingUp] = useState(false)
   const [lookupMessage, setLookupMessage] = useState<string | null>(null)
@@ -157,8 +161,15 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
   const [hotelSearching, setHotelSearching] = useState(false)
   const [hotelError, setHotelError] = useState<string | null>(null)
 
+  const [pinOpen, setPinOpen] = useState(!!startOnMap)
+  const [pinMessage, setPinMessage] = useState<string | null>(null)
+  const [pinLoading, setPinLoading] = useState(false)
+
   useEffect(() => {
-    api.features().then((f) => setLookupEnabled(f.flight_lookup)).catch(() => setLookupEnabled(false))
+    api.features().then((f) => {
+      setLookupEnabled(f.flight_lookup)
+      setHomeCurrency(f.default_currency)
+    }).catch(() => setLookupEnabled(false))
   }, [])
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }))
@@ -232,6 +243,61 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
     }
   }
 
+  const located = form.location.lat != null && form.location.lng != null
+  const movePin = (lat: number, lng: number) => setForm((f) => ({ ...f, location: { ...f.location, lat, lng } }))
+
+  /** Show the map to place the pin by hand; starts at the city centre when there is no pin yet. */
+  async function placeOnMap() {
+    setPinOpen(true)
+    setHotelResults(null)
+    if (located) {
+      setPinMessage(null)
+      return refit()
+    }
+    const city = form.city.trim()
+    if (!city) return setPinMessage('Click the map where it is, then drag the pin to fine-tune.')
+    setPinLoading(true)
+    try {
+      const [first] = await api.geocode(city)
+      if (first) {
+        movePin(first.lat, first.lng)
+        setPinMessage(`The pin starts at the centre of ${city}. Drag it to the right spot, or click the map.`)
+        refit()
+      } else {
+        setPinMessage(`${city} was not found. Zoom in and click the map where it is.`)
+      }
+    } catch {
+      setPinMessage('Could not look up the city. Zoom in and click the map where it is.')
+    } finally {
+      setPinLoading(false)
+    }
+  }
+
+  // Opened from "Not on the map": start the pin at the city straight away.
+  useEffect(() => {
+    if (startOnMap) placeOnMap()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const pinButton = (
+    <button type="button" className="btn-link text-xs" onClick={placeOnMap} disabled={pinLoading}>
+      {pinLoading ? 'Finding the city…' : located ? '📍 Move the pin on the map' : '📍 Place on the map'}
+    </button>
+  )
+
+  const pinPanel = pinOpen && (
+    <div className="space-y-1.5 rounded-lg border border-sky-200 bg-sky-50/50 p-2">
+      <p className="text-xs text-slate-600">{pinMessage ?? 'Drag the pin to the right spot, or click the map.'}</p>
+      <FormMap large points={points} fitKey={fitKey} onMove={(_, lat, lng) => movePin(lat, lng)} onPick={movePin} />
+      <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+        <span className="tabular-nums">
+          {located ? `${form.location.lat!.toFixed(5)}, ${form.location.lng!.toFixed(5)}` : 'No pin yet'}
+        </span>
+        <button type="button" className="btn py-1 text-xs" onClick={() => setPinOpen(false)}>Done</button>
+      </div>
+    </div>
+  )
+
   function pickHotel(result: GeocodeResult) {
     setForm((f) => ({
       ...f,
@@ -264,12 +330,16 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
     }
   }
 
+  const typedAmount = Number(form.amount.replace(/['’\s]/g, '').replace(',', '.'))
+  const costDay = type === 'hotel' ? form.checkIn : type === 'flight' ? form.departure.slice(0, 10) : form.day
   const costFields = (
     <div className="grid grid-cols-[1fr_6rem] gap-3">
       <div>
         <label className="label" htmlFor="entry-amount">{type === 'hotel' ? 'Cost for the stay' : 'Cost'}</label>
         <input id="entry-amount" className="input tabular-nums" inputMode="decimal" value={form.amount}
           placeholder="0.00" onChange={(e) => set('amount', e.target.value)} />
+        <ConversionPreview amount={form.amount.trim() && !isNaN(typedAmount) ? typedAmount : null}
+          currency={form.currency.trim().toUpperCase()} home={homeCurrency} day={costDay} />
       </div>
       <div>
         <label className="label" htmlFor="entry-currency">Currency</label>
@@ -299,8 +369,10 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
         onChange={(p) => setForm((f) => ({ ...f, location: p, title: f.title || (f.type === 'hotel' ? p.name : '') }))}
         onPicked={refit}
         placeholder={form.title ? `${form.title}${form.city ? `, ${form.city}` : ''}` : 'Hotel or address'} />
-      <FormMap points={points} fitKey={fitKey} onMove={(_, lat, lng) => set('location', { ...form.location, lat, lng })} />
-      <p className="text-xs text-slate-400">Without an exact location, it is shown at the city centre.</p>
+      <FormMap points={points} fitKey={fitKey} onMove={(_, lat, lng) => movePin(lat, lng)} onPick={movePin} />
+      <p className="text-xs text-slate-400">
+        Click the map or drag the pin to set the position. Without one, it is shown at the city centre.
+      </p>
     </div>
   )
 
@@ -344,7 +416,10 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
             <div className="-mt-1 rounded-lg border border-slate-200 text-sm">
               {hotelResults.length === 0 ? (
                 <p className="px-3 py-2 text-slate-400">
-                  Not found. Try adding the street or city, or just keep the name as typed.
+                  Not found. Try adding the street or city, or{' '}
+                  <button type="button" className="font-medium text-sky-700 hover:text-sky-900" onClick={placeOnMap}>
+                    place it on the map yourself
+                  </button>.
                 </p>
               ) : (
                 <ul className="max-h-56 overflow-y-auto">
@@ -365,9 +440,13 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
               </div>
             </div>
           )}
-          {form.location.lat != null && form.location.address && (
-            <p className="-mt-2 truncate text-xs text-slate-500" title={form.location.address}>📍 {form.location.address}</p>
-          )}
+          <div className="-mt-2 flex items-center gap-3 text-xs">
+            {located && form.location.address && (
+              <p className="min-w-0 truncate text-slate-500" title={form.location.address}>📍 {form.location.address}</p>
+            )}
+            <span className="ml-auto shrink-0">{pinButton}</span>
+          </div>
+          {pinPanel}
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
             <div>
               <label className="label" htmlFor="entry-in">Check-in</label>
@@ -474,6 +553,8 @@ export default function EntryForm({ item, initial, preset, currency, knownCities
             </div>
             {cityField(false)}
           </div>
+          <div className="-mt-2 text-right text-xs">{pinButton}</div>
+          {pinPanel}
           {costFields}
         </>
       )}

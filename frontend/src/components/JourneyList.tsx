@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import {
   formatDate,
-  formatMoney,
+  formatItemCost,
   formatShortDate,
   formatStayDates,
   formatTime,
@@ -76,7 +76,7 @@ function StayRow({ segment, hotels, selection, onSelect, onEdit }: {
                   {' '}· {formatStayDates(hotel.start_datetime.slice(0, 10), hotel.end_datetime!.slice(0, 10))}
                 </span>
               </span>
-              <span className="tabular-nums">{hotel.amount != null ? formatMoney(hotel.amount, hotel.currency) : ''}</span>
+              <span className="tabular-nums">{formatItemCost(hotel)}</span>
               <EditButton onClick={() => onEdit(hotel)} />
             </li>
           ))}
@@ -112,7 +112,7 @@ function MoveRow({ item, selected, onSelect, onEdit }: {
           </span>
         )}
       </div>
-      <span className="tabular-nums">{item.amount != null ? formatMoney(item.amount, item.currency) : ''}</span>
+      <span className="tabular-nums">{formatItemCost(item)}</span>
       <EditButton onClick={onEdit} />
     </li>
   )

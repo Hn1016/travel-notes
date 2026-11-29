@@ -77,6 +77,14 @@ export function formatMoney(amount: number, currency: string): string {
   }
 }
 
+/** "CHF 301.40 (CNY 2,400.00)" for a converted amount, else just the amount. */
+export function formatItemCost(item: Pick<Item, 'amount' | 'currency' | 'home_amount' | 'home_currency'>): string {
+  if (item.amount == null) return ''
+  const original = formatMoney(item.amount, item.currency)
+  if (item.home_amount == null || !item.home_currency || item.home_currency === item.currency) return original
+  return `${formatMoney(item.home_amount, item.home_currency)} (${original})`
+}
+
 /** "CHF 120.00 · EUR 45.50", or a dash when there is nothing. */
 export function formatTotals(totals: Totals | undefined): string {
   const entries = Object.entries(totals ?? {})

@@ -54,6 +54,18 @@ export interface ItemInput {
 export interface Item extends ItemInput {
   id: number
   currency: string
+  // Set by the server: the amount in the home currency (CHF) and the rate used.
+  home_amount: number | null
+  home_currency: string | null
+  exchange_rate: number | null
+  rate_date: string | null
+}
+
+export interface ConversionResult {
+  amount: number
+  currency: string
+  rate: number
+  rate_date: string
 }
 
 export interface Stop {
@@ -102,6 +114,8 @@ export interface Summary {
   journey: JourneySegment[]
   stops: Stop[]
   items_without_location: number[]
+  original_totals: Totals
+  unconverted: number[]
 }
 
 export interface GeocodeResult {

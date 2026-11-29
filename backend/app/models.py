@@ -117,7 +117,16 @@ class ItemBase(SQLModel):
     notes: str | None = None
 
 
-class Item(ItemBase, table=True):
+class Conversion(SQLModel):
+    """The amount in the home currency (CHF by default), set by the server on save."""
+
+    home_amount: Decimal | None = Field(default=None, max_digits=12, decimal_places=2)
+    home_currency: str | None = Field(default=None, max_length=3)
+    exchange_rate: float | None = None  # 1 unit of `currency` in the home currency
+    rate_date: date | None = None  # ECB reference date of the rate
+
+
+class Item(ItemBase, Conversion, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
 
@@ -171,10 +180,11 @@ class ItemUpdate(SQLModel):
     notes: str | None = None
 
 
-class ItemRead(ItemBase):
+class ItemRead(ItemBase, Conversion):
     id: int
     amount: float | None = None
     currency: str
+    home_amount: float | None = None
 
 
 # ---------------------------------------------------------------- geocoding cache
@@ -289,6 +299,20 @@ class PlanResponse(SQLModel):
     model: str
 
 
+class RateCache(SQLModel, table=True):
+    key: str = Field(primary_key=True)  # "CNY>CHF|2026-11-27"
+    rate: float | None  # None: the currency has no ECB rate
+    rate_date: date | None
+    created_at: LocalDatetime
+
+
+class ConversionResult(SQLModel):
+    amount: float
+    currency: str
+    rate: float
+    rate_date: date
+
+
 class Features(SQLModel):
     plan: bool
     flight_lookup: bool
@@ -351,3 +375,7 @@ class Summary(SQLModel):
     journey: list[JourneySegment]
     stops: list[Stop]
     items_without_location: list[int]
+    # What was paid in each original currency, before conversion.
+    original_totals: dict[str, float] = {}
+    # Entries in a currency without an exchange rate; they stay in their own currency in totals.
+    unconverted: list[int] = []

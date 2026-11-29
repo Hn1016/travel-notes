@@ -125,4 +125,8 @@ npm run lint
   because Nominatim does not allow search-as-you-type. Set `NOMINATIM_USER_AGENT`
   to identify yourself if you use it a lot.
 - If a location is wrong, open "More details" in the form and search, drag the marker, or edit the coordinates.
-- Costs are summed per currency. Conversion to CHF is a later feature.
+- Costs in another currency are converted to CHF (or `DEFAULT_CURRENCY`) at the European Central
+  Bank rate of the entry's date, from [Frankfurter](https://frankfurter.dev) (free, no key). Planned
+  entries use the latest rate and are updated when the app starts. The original amount is kept and
+  shown in brackets, e.g. "CHF 301.40 (CNY 2,400.00)". Currencies the ECB does not cover stay in
+  their own currency in the totals.
